@@ -1,11 +1,6 @@
 ﻿package org.example.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -13,18 +8,22 @@ import java.util.UUID;
 import org.example.model.Address;
 import org.example.model.User;
 import org.example.model.UserRole;
+import org.example.repository.UserRepository;
 
 /**
  * Service managing user identities, authentication sessions, and customer profiles.
+ * Fully refactored to comply with SRP and DIP principles.
  */
 public class UserService {
 
-    private final Map<String, User> usersByIdentifier = new HashMap<>();
-    private final Map<String, User> usersById = new HashMap<>();
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
     private final Set<String> activeSessionUserIds = new HashSet<>();
 
-    public UserService() {
-        // Bootstrap default Administrator account (US-28..36)
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+        this.userRepository = Objects.requireNonNull(userRepository, "UserRepository cannot be null");
+        this.passwordEncoder = Objects.requireNonNull(passwordEncoder, "PasswordEncoder cannot be null");
+        // Bootstrap default Administrator account
         registerInternal("admin@shop.com", "Admin@1234", "System Administrator", UserRole.ADMIN);
     }
 
@@ -32,7 +31,7 @@ public class UserService {
      * Registers a new customer into the store.
      *
      * <p>REQUIRES: identifier and fullName non-blank, rawPassword length >= 6
-     * <p>MODIFIES: usersByIdentifier, usersById
+     * <p>MODIFIES: userRepository
      * <p>EFFECTS: Creates and persists a new User entity with CUSTOMER role.
      */
     public User registerCustomer(String identifier, String rawPassword, String fullName) {
@@ -41,15 +40,13 @@ public class UserService {
     }
 
     private User registerInternal(String identifier, String rawPassword, String fullName, UserRole role) {
-        if (usersByIdentifier.containsKey(identifier)) {
+        if (userRepository.existsByIdentifier(identifier)) {
             throw new IllegalArgumentException("User with this email/phone already exists: " + identifier);
         }
         String id = UUID.randomUUID().toString().substring(0, 8);
-        String passwordHash = hashPassword(rawPassword);
-        User user = new User(id, identifier, fullName, passwordHash, role);
-
-        usersByIdentifier.put(identifier, user);
-        usersById.put(id, user);
+        String encodedPass = passwordEncoder.encode(rawPassword);
+        User user = new User(id, identifier, fullName, encodedPass, role);
+        userRepository.save(user);
         return user;
     }
 
@@ -60,15 +57,11 @@ public class UserService {
         if (identifier == null || identifier.isBlank() || rawPassword == null || rawPassword.isBlank()) {
             throw new IllegalArgumentException("Identifier and password cannot be empty");
         }
-        User user = usersByIdentifier.get(identifier);
-        if (user == null || !user.isActive()) {
+        User user = userRepository.findByIdentifier(identifier)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid credentials"));
+        if (!user.isActive() || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
             throw new IllegalArgumentException("Invalid credentials or account is inactive");
         }
-        String computedHash = hashPassword(rawPassword);
-        if (!computedHash.equals(user.getPasswordHash())) {
-            throw new IllegalArgumentException("Invalid credentials");
-        }
-
         activeSessionUserIds.add(user.getId());
         return user;
     }
@@ -82,7 +75,7 @@ public class UserService {
     }
 
     public Optional<User> findUserById(String userId) {
-        return Optional.ofNullable(usersById.get(userId));
+        return userRepository.findById(userId);
     }
 
     /**
@@ -91,20 +84,20 @@ public class UserService {
     public void updateProfile(String userId, String newFullName) {
         User user = getUserOrThrow(userId);
         user.setFullName(newFullName);
+        userRepository.save(user);
     }
 
     /**
      * Resets customer password when forgotten (User Story 4).
      */
     public void resetPassword(String identifier, String newPassword) {
-        User user = usersByIdentifier.get(identifier);
-        if (user == null) {
-            throw new IllegalArgumentException("No account registered with identifier: " + identifier);
-        }
+        User user = userRepository.findByIdentifier(identifier)
+                .orElseThrow(() -> new IllegalArgumentException("Identifier not found: " + identifier));
         if (newPassword == null || newPassword.length() < 6) {
-            throw new IllegalArgumentException("Password must contain at least 6 characters");
+            throw new IllegalArgumentException("Password must be at least 6 characters");
         }
-        user.setPasswordHash(hashPassword(newPassword));
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
     }
 
     /**
@@ -113,14 +106,12 @@ public class UserService {
     public void addAddressToUser(String userId, Address address) {
         User user = getUserOrThrow(userId);
         user.addAddress(address);
+        userRepository.save(user);
     }
 
     private User getUserOrThrow(String userId) {
-        User user = usersById.get(userId);
-        if (user == null) {
-            throw new IllegalArgumentException("User not found: " + userId);
-        }
-        return user;
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
     }
 
     private void validateRegistrationInput(String identifier, String rawPassword, String fullName) {
@@ -132,20 +123,6 @@ public class UserService {
         }
         if (fullName == null || fullName.isBlank()) {
             throw new IllegalArgumentException("Full name is mandatory");
-        }
-    }
-
-    private String hashPassword(String password) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hashBytes = digest.digest(password.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : hashBytes) {
-                sb.append(String.format("%02x", b));
-            }
-            return sb.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException("SHA-256 algorithm missing in JVM runtime", e);
         }
     }
 }
