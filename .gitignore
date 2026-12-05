@@ -1,0 +1,13 @@
+# Maven build output
+target/
+*.class
+
+# IDE and Editor settings
+.idea/
+*.iml
+.vscode/
+
+# Temporary and export files
+*.log
+all_project_code.txt
+.DS_Store
