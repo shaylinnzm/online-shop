@@ -1,0 +1,136 @@
+@startuml
+skinparam classAttributeIconSize 0
+
+package "org.example.model" {
+    class User {
+        - id: String
+        - identifier: String
+        - fullName: String
+        - passwordHash: String
+        - active: boolean
+        - addresses: List<Address>
+        + addAddress(Address): void
+        + removeAddress(String): boolean
+    }
+
+    enum UserRole {
+        CUSTOMER
+        ADMIN
+    }
+
+    class Product {
+        - id: String
+        - categoryId: String
+        - name: String
+        - price: Money
+        - stock: int
+        - active: boolean
+        + decreaseStock(int): void
+        + increaseStock(int): void
+        + isAvailableForPurchase(): boolean
+    }
+
+    class ShoppingCart {
+        - items: Map<String, CartItem>
+        + addItem(Product, Quantity): void
+        + updateQuantity(String, Quantity): void
+        + removeItem(String): void
+        + calculateTotal(): Money
+        - checkRep(): void
+    }
+
+    class Order {
+        - id: String
+        - userId: String
+        - items: List<OrderItem>
+        - totalAmount: Money
+        - status: OrderStatus
+        + markAsPaid(): void
+        + markAsFailed(): void
+    }
+
+    class Money <<ValueObject>> {
+        - amount: BigDecimal
+        + add(Money): Money
+        + multiply(int): Money
+    }
+
+    class Quantity <<ValueObject>> {
+        - value: int
+        + add(Quantity): Quantity
+    }
+
+    class Address <<ValueObject>>
+    class OrderItem <<ValueObject>>
+    class CartItem <<ValueObject>>
+    enum OrderStatus {
+        PENDING_PAYMENT
+        PAID
+        FAILED
+    }
+}
+
+package "org.example.repository" {
+    interface UserRepository {
+        + save(User): void
+        + findById(String): Optional<User>
+    }
+    class InMemoryUserRepository implements UserRepository
+
+    interface ProductRepository {
+        + save(Product): void
+        + findById(String): Optional<Product>
+    }
+    class InMemoryProductRepository implements ProductRepository
+
+    interface OrderRepository {
+        + save(Order): void
+        + findById(String): Optional<Order>
+    }
+    class InMemoryOrderRepository implements OrderRepository
+}
+
+package "org.example.service" {
+    interface PasswordEncoder {
+        + encode(CharSequence): String
+        + matches(CharSequence, String): boolean
+    }
+    class Sha256PasswordEncoder implements PasswordEncoder
+
+    interface PaymentGateway {
+        + processPayment(String, Money): boolean
+    }
+    class MockPaymentGateway implements PaymentGateway
+
+    class UserService {
+        + registerCustomer(...): User
+        + login(...): User
+    }
+    class ProductService {
+        + searchAndFilter(...): List<Product>
+        + adjustStock(...): void
+    }
+    class OrderService {
+        + checkout(String, String): Order
+        + processPayment(String, Money): boolean
+    }
+}
+
+User "1" *-- "*" Address
+User --> UserRole
+Order "1" *-- "*" OrderItem
+Order --> OrderStatus
+Order --> Address
+ShoppingCart "1" *-- "*" CartItem
+CartItem --> Product
+CartItem --> Quantity
+Product --> Money
+
+UserService --> UserRepository
+UserService --> PasswordEncoder
+ProductService --> ProductRepository
+OrderService --> OrderRepository
+OrderService --> PaymentGateway
+OrderService --> ProductService
+OrderService --> UserService
+@enduml

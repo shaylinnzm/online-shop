@@ -1,0 +1,44 @@
+@startuml
+object "u1 : User" as user {
+    id = "USR-101"
+    identifier = "ali@aut.ac.ir"
+    fullName = "Ali Ahmadi"
+    role = CUSTOMER
+    active = true
+}
+
+object "addr1 : Address" as addr {
+    id = "ADDR-1"
+    recipientName = "Ali Ahmadi"
+    detailedAddress = "Hafez Ave, Tehran"
+    postalCode = "15914"
+}
+
+object "p1 : Product" as prod {
+    id = "PROD-102"
+    name = "Clean Code Book"
+    price = 350000.00 Tomans
+    stock = 23
+    active = true
+}
+
+object "ord1 : Order" as order {
+    id = "ORD-998811"
+    userId = "USR-101"
+    status = PAID
+    totalAmount = 700000.00 Tomans
+}
+
+object "item1 : OrderItem" as item {
+    productId = "PROD-102"
+    productName = "Clean Code Book"
+    unitPrice = 350000.00 Tomans
+    quantity = 2
+}
+
+user ..> addr : contains
+order ..> user : ordered by
+order ..> addr : deliver to
+order *-- item : contains
+item ..> prod : references
+@enduml
