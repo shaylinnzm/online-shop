@@ -1,0 +1,55 @@
+@startuml
+skinparam componentStyle uml2
+
+package "Presentation Layer" {
+    [StoreConsoleApp CLI] as CLI
+}
+
+package "Domain & Application Service Layer" {
+    [UserService] as US
+    [ProductService] as PS
+    [OrderService] as OS
+    [ReviewService] as RS
+}
+
+package "Security & Payment Providers" {
+    interface PasswordEncoder
+    interface PaymentGateway
+    [Sha256PasswordEncoder] ..|> PasswordEncoder
+    [MockPaymentGateway] ..|> PaymentGateway
+}
+
+package "Repository / Data Access Layer" {
+    interface UserRepository
+    interface ProductRepository
+    interface OrderRepository
+
+    [InMemoryUserRepository] ..|> UserRepository
+    [InMemoryProductRepository] ..|> ProductRepository
+    [InMemoryOrderRepository] ..|> OrderRepository
+}
+
+package "Core Domain Model" {
+    [User & Address Entities]
+    [Product & Category Entities]
+    [ShoppingCart ADT]
+    [Order & OrderItem Entities]
+}
+
+CLI --> US
+CLI --> PS
+CLI --> OS
+CLI --> RS
+
+US --> UserRepository
+US --> PasswordEncoder
+
+PS --> ProductRepository
+
+OS --> OrderRepository
+OS --> PS
+OS --> US
+OS --> PaymentGateway
+
+RS --> OS
+@enduml

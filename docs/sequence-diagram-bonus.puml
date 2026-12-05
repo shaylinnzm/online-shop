@@ -1,0 +1,57 @@
+@startuml
+autonumber
+actor Customer
+boundary "StoreConsoleApp" as CLI
+control "OrderService" as OrderSvc
+entity "ShoppingCart" as Cart
+control "ProductService" as ProdSvc
+control "PaymentGateway" as Gateway
+database "OrderRepository" as OrderRepo
+
+Customer -> CLI: درخواست تسویه حساب (Checkout)
+activate CLI
+
+CLI -> OrderSvc: checkout(userId, addressId)
+activate OrderSvc
+
+OrderSvc -> Cart: getItems()
+activate Cart
+Cart --> OrderSvc: List<CartItem>
+deactivate Cart
+
+OrderSvc -> ProdSvc: بررسی موجودی کالاها
+ProdSvc --> OrderSvc: تأیید موجودی
+
+create entity "Order" as Ord
+OrderSvc -> Ord: new Order(id, items, address, total)
+OrderSvc -> OrderRepo: save(order)
+OrderSvc -> Cart: clear()
+OrderSvc --> CLI: بازگرداندن Order (وضعیت PENDING)
+deactivate OrderSvc
+
+CLI -> Customer: نمایش مبلغ نهایی و درخواست تایید پرداخت
+Customer -> CLI: تایید پرداخت (y)
+
+CLI -> OrderSvc: processPayment(orderId, totalAmount)
+activate OrderSvc
+
+OrderSvc -> Gateway: processPayment(orderId, amount)
+activate Gateway
+Gateway --> OrderSvc: true (تراکنش موفق)
+deactivate Gateway
+
+loop به ازای هر قلم کالا
+    OrderSvc -> ProdSvc: adjustStock(productId, -quantity)
+    activate ProdSvc
+    ProdSvc --> OrderSvc: موجودی کسر شد
+    deactivate ProdSvc
+end
+
+OrderSvc -> Ord: markAsPaid()
+OrderSvc -> OrderRepo: save(order)
+OrderSvc --> CLI: پرداخت موفقیت‌آمیز بود
+deactivate OrderSvc
+
+CLI --> Customer: نمایش پیام موفقیت و فاکتور نهایی
+deactivate CLI
+@enduml
