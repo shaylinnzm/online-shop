@@ -13,6 +13,29 @@ import org.example.repository.ProductRepository;
 
 public class ProductService {
 
+    public enum ProductSort {
+        NAME {
+            @Override
+            public Comparator<Product> comparator() {
+                return Comparator.comparing(Product::getName);
+            }
+        },
+        CHEAPEST {
+            @Override
+            public Comparator<Product> comparator() {
+                return Comparator.comparing(Product::getPrice);
+            }
+        },
+        EXPENSIVE {
+            @Override
+            public Comparator<Product> comparator() {
+                return Comparator.comparing(Product::getPrice).reversed();
+            }
+        };
+
+        public abstract Comparator<Product> comparator();
+    }
+
     private final ProductRepository productRepository;
 
     public ProductService(ProductRepository productRepository) {
@@ -89,15 +112,26 @@ public class ProductService {
         if (query != null && query.length() > 100) {
             throw new IllegalArgumentException("Query string too long");
         }
+        ProductSort sortOption = parseSort(sort);
         return productRepository.findAll().stream()
                 .filter(Product::isActive)
                 .filter(p -> query == null || query.isBlank() || p.getName().toLowerCase().contains(query.toLowerCase()))
                 .filter(p -> categoryId == null || categoryId.isBlank() || p.getCategoryId().equalsIgnoreCase(categoryId))
                 .filter(p -> min == null || p.getPrice().compareTo(min) >= 0)
                 .filter(p -> max == null || p.getPrice().compareTo(max) <= 0)
-                .sorted(sort != null && sort.equalsIgnoreCase("CHEAPEST")
-                        ? Comparator.comparing(Product::getPrice)
-                        : Comparator.comparing(Product::getName))
+                .sorted(sortOption.comparator())
                 .collect(Collectors.toList());
+    }
+
+    private ProductSort parseSort(String sort) {
+        if (sort == null || sort.isBlank()) {
+            return ProductSort.NAME;
+        }
+        for (ProductSort option : ProductSort.values()) {
+            if (option.name().equalsIgnoreCase(sort.trim())) {
+                return option;
+            }
+        }
+        return ProductSort.NAME;
     }
 }
