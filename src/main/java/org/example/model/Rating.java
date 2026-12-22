@@ -1,4 +1,4 @@
-﻿package org.example.model;
+package org.example.model;
 
 public record Rating(int score) {
     public static final int MIN_SCORE = 1;

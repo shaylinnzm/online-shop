@@ -1,4 +1,4 @@
-﻿package org.example.model;
+package org.example.model;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
