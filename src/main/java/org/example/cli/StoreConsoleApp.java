@@ -63,7 +63,9 @@ public class StoreConsoleApp {
                 case "10" -> handleForgotPassword();
                 case "11" -> handleAdminPanel();
                 case "0" -> {
-                    handleLogout();
+                    if (currentUser != null) {
+                        handleLogout();
+                    }
                     running = false;
                     System.out.println("Thank you for visiting. Goodbye!");
                 }
@@ -138,7 +140,7 @@ public class StoreConsoleApp {
             System.out.println("Logged out successfully from " + currentUser.getFullName() + "'s account.");
             currentUser = null;
         } else {
-            System.out.println("You are already in Guest mode.");
+            System.out.println("You are already in Guest mode. Nothing to log out.");
         }
     }
 
@@ -321,6 +323,11 @@ public class StoreConsoleApp {
         String oid = scanner.nextLine().trim();
         if (!oid.isBlank()) {
             orderService.findOrderById(oid).ifPresentOrElse(order -> {
+                if (currentUser.getRole() != UserRole.ADMIN
+                        && !order.getUserId().equals(currentUser.getId())) {
+                    System.out.println("Access denied: this order belongs to another customer.");
+                    return;
+                }
                 System.out.println("\n--- Details for Order " + order.getId() + " ---");
                 System.out.println("Status: " + order.getStatus());
                 System.out.println("Recipient: " + order.getDeliveryAddress().recipientName()
@@ -332,6 +339,21 @@ public class StoreConsoleApp {
                             line.productName(), line.quantity().value(), line.calculateLineTotal());
                 }
                 System.out.println("Grand Total: " + order.getTotalAmount());
+
+                if (currentUser.getRole() == UserRole.CUSTOMER
+                        && (order.getStatus() == OrderStatus.PENDING_PAYMENT || order.getStatus() == OrderStatus.FAILED)) {
+                    System.out.print("Pay this order now? (y/n): ");
+                    if ("y".equalsIgnoreCase(scanner.nextLine().trim())) {
+                        try {
+                            boolean paid = orderService.processPayment(order.getId(), order.getTotalAmount());
+                            System.out.println(paid
+                                    ? "PAYMENT SUCCESSFUL! Order status changed to PAID."
+                                    : "Payment failed. Please try again later.");
+                        } catch (Exception e) {
+                            System.out.println("Payment error: " + e.getMessage());
+                        }
+                    }
+                }
             }, () -> System.out.println("Order not found with ID: " + oid));
         }
     }
@@ -383,8 +405,8 @@ public class StoreConsoleApp {
                 case "4" -> {
                     System.out.print("Enter Address ID to remove: ");
                     String aid = scanner.nextLine().trim();
-                    currentUser.removeAddress(aid);
-                    System.out.println("Address removed.");
+                    boolean removed = userService.removeAddressFromUser(currentUser.getId(), aid);
+                    System.out.println(removed ? "Address removed." : "No address found with ID: " + aid);
                 }
             }
         } catch (Exception e) {
@@ -456,7 +478,11 @@ public class StoreConsoleApp {
                     double price = Double.parseDouble(scanner.nextLine().trim());
                     System.out.print("Initial Stock: ");
                     int stock = Integer.parseInt(scanner.nextLine().trim());
-                    System.out.println("Available Categories: CAT-1 (Electronics), CAT-2 (Books)");
+                    StringBuilder categories = new StringBuilder("Available Categories: ");
+                    for (Category c : productService.getActiveCategories()) {
+                        categories.append("[").append(c.getId()).append("] ").append(c.getName()).append("  ");
+                    }
+                    System.out.println(categories.toString().trim());
                     System.out.print("Category ID: ");
                     String catId = scanner.nextLine().trim();
 

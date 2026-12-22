@@ -82,6 +82,9 @@ public class UserService {
      * Updates customer profile full name (User Story 6).
      */
     public void updateProfile(String userId, String newFullName) {
+        if (newFullName == null || newFullName.isBlank()) {
+            throw new IllegalArgumentException("Full name cannot be blank");
+        }
         User user = getUserOrThrow(userId);
         user.setFullName(newFullName);
         userRepository.save(user);
@@ -107,6 +110,15 @@ public class UserService {
         User user = getUserOrThrow(userId);
         user.addAddress(address);
         userRepository.save(user);
+    }
+
+    public boolean removeAddressFromUser(String userId, String addressId) {
+        User user = getUserOrThrow(userId);
+        boolean removed = user.removeAddress(addressId);
+        if (removed) {
+            userRepository.save(user);
+        }
+        return removed;
     }
 
     private User getUserOrThrow(String userId) {
