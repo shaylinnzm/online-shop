@@ -1,4 +1,4 @@
-﻿package org.example.cli;
+package org.example.cli;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;

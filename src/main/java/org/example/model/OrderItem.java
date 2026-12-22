@@ -1,4 +1,4 @@
-﻿package org.example.model;
+package org.example.model;
 import java.util.Objects;
 
 public record OrderItem(String productId, String productName, Money unitPrice, Quantity quantity) {

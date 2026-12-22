@@ -1,4 +1,4 @@
-﻿package org.example;
+package org.example;
 
 import org.example.cli.StoreConsoleApp;
 import org.example.model.Money;

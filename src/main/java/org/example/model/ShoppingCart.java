@@ -1,4 +1,4 @@
-﻿package org.example.model;
+package org.example.model;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
