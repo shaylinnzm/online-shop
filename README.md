@@ -14,7 +14,7 @@
 ## معماری و لایه‌بندی پروژه
 پروژه از یک ساختار لایه‌ای تفکیک‌شده پیروی می‌کند:
 * `model`: شامل موجودیت‌ها (Entities) مانند `User`, `Product`, `Order` و اشیاء مقداری (Value Objects) مانند `Money`, `Quantity`, `Address`.
-* `repository`: انتزاع دسترسی به داده‌ها (`UserRepository`, `ProductRepository`, `OrderRepository`) جهت رعایت اصول DIP و SRP.
+* `repository`: انتزاع دسترسی به داده‌ها (`UserRepository`, `ProductRepository`, `OrderRepository`, `ReviewRepository`) جهت رعایت اصول DIP و SRP.
 * `service`: مدیریت سناریوها و Use Caseها (`UserService`, `ProductService`, `OrderService`, `ReviewService`) به همراه ارائه‌دهندگان امنیت (`PasswordEncoder`) و پرداخت (`PaymentGateway`).
 * `cli`: رابط تعاملی کاربر در خط فرمان کنسول (`StoreConsoleApp`).
 
@@ -27,3 +27,4 @@ mvn clean compile
 
 # اجرای برنامه
 mvn exec:java -Dexec.mainClass="org.example.Main"
+```

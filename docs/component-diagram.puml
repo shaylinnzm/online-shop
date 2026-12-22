@@ -3,6 +3,7 @@ skinparam componentStyle uml2
 
 package "Presentation Layer" {
     [StoreConsoleApp CLI] as CLI
+    [Main] as Main
 }
 
 package "Domain & Application Service Layer" {
@@ -23,23 +24,48 @@ package "Repository / Data Access Layer" {
     interface UserRepository
     interface ProductRepository
     interface OrderRepository
+    interface ReviewRepository
 
     [InMemoryUserRepository] ..|> UserRepository
     [InMemoryProductRepository] ..|> ProductRepository
     [InMemoryOrderRepository] ..|> OrderRepository
+    [InMemoryReviewRepository] ..|> ReviewRepository
 }
 
 package "Core Domain Model" {
-    [User & Address Entities]
-    [Product & Category Entities]
-    [ShoppingCart ADT]
-    [Order & OrderItem Entities]
+    [User & UserRole Entity] as UserModel
+    [Address Value Object] as AddressModel
+    [Product & Category Entities] as ProductModel
+    [ShoppingCart & CartItem] as CartModel
+    [Order, OrderItem & OrderStatus] as OrderModel
+    [Review & Rating] as ReviewModel
+    [Money & Quantity Value Objects] as ValueObjects
 }
+
+Main --> CLI
+Main --> US
+Main --> PS
+Main --> OS
+Main --> RS
+Main --> UserRepository
+Main --> ProductRepository
+Main --> OrderRepository
+Main --> ReviewRepository
+Main --> PasswordEncoder
+Main --> PaymentGateway
+Main ..> ValueObjects
 
 CLI --> US
 CLI --> PS
 CLI --> OS
 CLI --> RS
+CLI ..> UserModel
+CLI ..> AddressModel
+CLI ..> ProductModel
+CLI ..> CartModel
+CLI ..> OrderModel
+CLI ..> ReviewModel
+CLI ..> ValueObjects
 
 US --> UserRepository
 US --> PasswordEncoder
@@ -51,5 +77,29 @@ OS --> PS
 OS --> US
 OS --> PaymentGateway
 
-RS --> OS
+RS --> ReviewRepository
+RS --> OrderRepository
+
+UserRepository --> UserModel
+ProductRepository --> ProductModel
+OrderRepository --> OrderModel
+PaymentGateway ..> ValueObjects
+
+US ..> UserModel
+US ..> AddressModel
+PS ..> ProductModel
+OS ..> CartModel
+OS ..> OrderModel
+OS ..> ProductModel
+OS ..> UserModel
+OS ..> AddressModel
+OS ..> ValueObjects
+RS ..> ReviewModel
+RS ..> OrderModel
+UserModel ..> AddressModel
+ProductModel ..> ValueObjects
+CartModel ..> ValueObjects
+CartModel ..> ProductModel
+OrderModel ..> AddressModel
+OrderModel ..> ValueObjects
 @enduml

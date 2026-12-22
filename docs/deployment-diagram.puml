@@ -1,55 +1,66 @@
 @startuml
 skinparam componentStyle uml2
 
-package "Presentation Layer" {
-    [StoreConsoleApp CLI] as CLI
+node "Client Workstation" as Client {
+    artifact "Console Terminal\n(stdin / stdout)" as Terminal
 }
 
-package "Domain & Application Service Layer" {
-    [UserService] as US
-    [ProductService] as PS
-    [OrderService] as OS
-    [ReviewService] as RS
+node "Application Host" as Host {
+    node "JVM Process (OpenJDK 21)" as JVM {
+        artifact "Maven build output: target/classes\nrun via: mvn exec:java -Dexec.mainClass=org.example.Main" as App {
+            component "Main (composition root)" as Main
+            component "StoreConsoleApp (CLI)" as CLI
+            component "UserService" as US
+            component "ProductService" as PS
+            component "OrderService" as OS
+            component "ReviewService" as RS
+            component "InMemoryUserRepository" as IUR
+            component "InMemoryProductRepository" as IPR
+            component "InMemoryOrderRepository" as IOR
+            component "InMemoryReviewRepository" as IRR
+            component "Sha256PasswordEncoder" as SHA
+            component "MockPaymentGateway" as MPG
+        }
+        node "JVM Heap: In-Memory Store" as RAM {
+            artifact "InMemoryUserRepository.byId\nHashMap<String, User>" as UserById
+            artifact "InMemoryUserRepository.byIdentifier\nHashMap<String, User>" as UserByIdent
+            artifact "InMemoryProductRepository.products\nHashMap<String, Product>" as Products
+            artifact "InMemoryProductRepository.categories\nHashMap<String, Category>" as Categories
+            artifact "InMemoryOrderRepository.orders\nHashMap<String, Order>" as Orders
+            artifact "OrderService.userCarts\nHashMap<String, ShoppingCart>" as Carts
+            artifact "InMemoryReviewRepository.reviews\nHashMap<String, Review>" as Reviews
+            artifact "UserService.activeSessionUserIds\nHashSet<String>" as Sessions
+        }
+    }
 }
 
-package "Security & Payment Providers" {
-    interface PasswordEncoder
-    interface PaymentGateway
-    [Sha256PasswordEncoder] ..|> PasswordEncoder
-    [MockPaymentGateway] ..|> PaymentGateway
-}
-
-package "Repository / Data Access Layer" {
-    interface UserRepository
-    interface ProductRepository
-    interface OrderRepository
-
-    [InMemoryUserRepository] ..|> UserRepository
-    [InMemoryProductRepository] ..|> ProductRepository
-    [InMemoryOrderRepository] ..|> OrderRepository
-}
-
-package "Core Domain Model" {
-    [User & Address Entities]
-    [Product & Category Entities]
-    [ShoppingCart ADT]
-    [Order & OrderItem Entities]
-}
-
+Client -- Host : <<local console I/O>>
+Terminal --> CLI : stdin / stdout
+Main ..> IUR
+Main ..> IPR
+Main ..> IOR
+Main ..> IRR
+Main ..> SHA
+Main ..> MPG
+Main --> CLI
+Main --> US
+Main --> PS
+Main --> OS
+Main --> RS
 CLI --> US
 CLI --> PS
 CLI --> OS
 CLI --> RS
-
-US --> UserRepository
-US --> PasswordEncoder
-
-PS --> ProductRepository
-
-OS --> OrderRepository
-OS --> PS
-OS --> US
-OS --> PaymentGateway
-
-RS --> OS
+IUR --> UserById
+IUR --> UserByIdent
+IPR --> Products
+IPR --> Categories
+IOR --> Orders
+OS --> Carts
+RS --> IRR
+IRR --> Reviews
+US --> Sessions
+US --> IUR
+PS --> IPR
+OS --> IOR
 @enduml

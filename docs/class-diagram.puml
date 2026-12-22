@@ -1,5 +1,10 @@
 @startuml
 skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam packageStyle rectangle
+skinparam nodesep 20
+skinparam ranksep 50
+hide empty members
 
 package "org.example.model" {
     class User {
@@ -7,6 +12,7 @@ package "org.example.model" {
         - identifier: String
         - fullName: String
         - passwordHash: String
+        - role: UserRole
         - active: boolean
         - addresses: List<Address>
         + addAddress(Address): void
@@ -18,10 +24,29 @@ package "org.example.model" {
         ADMIN
     }
 
+    class Address <<record>> {
+        + id: String
+        + recipientName: String
+        + phoneNumber: String
+        + province: String
+        + city: String
+        + detailedAddress: String
+        + postalCode: String
+        + title: String
+        + isDefault: boolean
+    }
+
+    class Category {
+        - id: String
+        - name: String
+        - active: boolean
+    }
+
     class Product {
         - id: String
         - categoryId: String
         - name: String
+        - description: String
         - price: Money
         - stock: int
         - active: boolean
@@ -30,12 +55,36 @@ package "org.example.model" {
         + isAvailableForPurchase(): boolean
     }
 
+    interface "Comparable<Money>" as ComparableMoney
+    class Money <<record>> {
+        + {static} ZERO: Money
+        + amount: BigDecimal
+        + {static} of(double): Money
+        + add(Money): Money
+        + multiply(int): Money
+        + compareTo(Money): int
+    }
+
+    class Quantity <<record>> {
+        + value: int
+        + add(Quantity): Quantity
+    }
+
+    class CartItem <<record>> {
+        + product: Product
+        + quantity: Quantity
+        + calculateSubtotal(): Money
+    }
+
     class ShoppingCart {
         - items: Map<String, CartItem>
         + addItem(Product, Quantity): void
         + updateQuantity(String, Quantity): void
         + removeItem(String): void
+        + clear(): void
+        + isEmpty(): boolean
         + calculateTotal(): Money
+        + getItems(): List<CartItem>
         - checkRep(): void
     }
 
@@ -43,30 +92,42 @@ package "org.example.model" {
         - id: String
         - userId: String
         - items: List<OrderItem>
+        - deliveryAddress: Address
         - totalAmount: Money
+        - createdAt: LocalDateTime
         - status: OrderStatus
         + markAsPaid(): void
         + markAsFailed(): void
     }
 
-    class Money <<ValueObject>> {
-        - amount: BigDecimal
-        + add(Money): Money
-        + multiply(int): Money
+    class OrderItem <<record>> {
+        + productId: String
+        + productName: String
+        + unitPrice: Money
+        + quantity: Quantity
+        + calculateLineTotal(): Money
     }
 
-    class Quantity <<ValueObject>> {
-        - value: int
-        + add(Quantity): Quantity
-    }
-
-    class Address <<ValueObject>>
-    class OrderItem <<ValueObject>>
-    class CartItem <<ValueObject>>
     enum OrderStatus {
         PENDING_PAYMENT
         PAID
         FAILED
+        CANCELED
+    }
+
+    class Review {
+        - id: String
+        - userId: String
+        - productId: String
+        - rating: Rating
+        - comment: String
+        - createdAt: LocalDateTime
+    }
+
+    class Rating <<record>> {
+        + {static} MIN_SCORE: int
+        + {static} MAX_SCORE: int
+        + score: int
     }
 }
 
@@ -74,20 +135,45 @@ package "org.example.repository" {
     interface UserRepository {
         + save(User): void
         + findById(String): Optional<User>
+        + findByIdentifier(String): Optional<User>
+        + existsByIdentifier(String): boolean
     }
-    class InMemoryUserRepository implements UserRepository
+    class InMemoryUserRepository {
+        - byId: Map<String, User>
+        - byIdentifier: Map<String, User>
+    }
 
     interface ProductRepository {
         + save(Product): void
         + findById(String): Optional<Product>
+        + findAll(): List<Product>
+        + saveCategory(Category): void
+        + findCategoryById(String): Optional<Category>
+        + findAllCategories(): List<Category>
     }
-    class InMemoryProductRepository implements ProductRepository
+    class InMemoryProductRepository {
+        - products: Map<String, Product>
+        - categories: Map<String, Category>
+    }
 
     interface OrderRepository {
         + save(Order): void
         + findById(String): Optional<Order>
+        + findByUserId(String): List<Order>
+        + findAll(): List<Order>
     }
-    class InMemoryOrderRepository implements OrderRepository
+    class InMemoryOrderRepository {
+        - orders: Map<String, Order>
+    }
+
+    interface ReviewRepository {
+        + save(Review): void
+        + findByProductId(String): List<Review>
+        + findAll(): List<Review>
+    }
+    class InMemoryReviewRepository {
+        - reviews: Map<String, Review>
+    }
 }
 
 package "org.example.service" {
@@ -95,42 +181,173 @@ package "org.example.service" {
         + encode(CharSequence): String
         + matches(CharSequence, String): boolean
     }
-    class Sha256PasswordEncoder implements PasswordEncoder
+    class Sha256PasswordEncoder
 
     interface PaymentGateway {
         + processPayment(String, Money): boolean
     }
-    class MockPaymentGateway implements PaymentGateway
+    class MockPaymentGateway
 
     class UserService {
-        + registerCustomer(...): User
-        + login(...): User
+        - userRepository: UserRepository
+        - passwordEncoder: PasswordEncoder
+        - activeSessionUserIds: Set<String>
+        + registerCustomer(String, String, String): User
+        + login(String, String): User
+        + logout(String): void
+        + isUserLoggedIn(String): boolean
+        + findUserById(String): Optional<User>
+        + updateProfile(String, String): void
+        + resetPassword(String, String): void
+        + addAddressToUser(String, Address): void
+        + removeAddressFromUser(String, String): boolean
     }
+
+    enum ProductSort {
+        NAME
+        CHEAPEST
+        EXPENSIVE
+        + {abstract} comparator(): Comparator<Product>
+    }
+
     class ProductService {
-        + searchAndFilter(...): List<Product>
-        + adjustStock(...): void
+        - productRepository: ProductRepository
+        + createCategory(String): Category
+        + getActiveCategories(): List<Category>
+        + createProductWithId(String, String, String, Money, int, String): Product
+        + createProduct(String, String, Money, int, String): Product
+        + updateProduct(String, String, String, Money): void
+        + deactivateProduct(String): void
+        + adjustStock(String, int): void
+        + findProductById(String): Optional<Product>
+        + getAllActiveProducts(): List<Product>
+        + getAllProductsForAdmin(): List<Product>
+        + searchAndFilter(String, String, Money, Money, String): List<Product>
+        - parseSort(String): ProductSort
     }
+
     class OrderService {
+        - userCarts: Map<String, ShoppingCart>
+        - orderRepository: OrderRepository
+        - userService: UserService
+        - productService: ProductService
+        - paymentGateway: PaymentGateway
+        + getCart(String): ShoppingCart
+        + addItemToCart(String, String, int): void
+        + updateCartItemQuantity(String, String, int): void
+        + removeCartItem(String, String): void
+        + clearCart(String): void
         + checkout(String, String): Order
         + processPayment(String, Money): boolean
+        + getUserOrders(String): List<Order>
+        + findOrderById(String): Optional<Order>
+        + getAllOrdersForAdmin(OrderStatus): List<Order>
+    }
+
+    class ReviewService {
+        - reviewRepository: ReviewRepository
+        - orderRepository: OrderRepository
+        + submitReview(String, String, int, String): Review
+        + getReviewsForProduct(String): List<Review>
     }
 }
 
-User "1" *-- "*" Address
-User --> UserRole
-Order "1" *-- "*" OrderItem
-Order --> OrderStatus
-Order --> Address
-ShoppingCart "1" *-- "*" CartItem
-CartItem --> Product
-CartItem --> Quantity
-Product --> Money
+package "org.example.cli" {
+    class StoreConsoleApp {
+        - userService: UserService
+        - productService: ProductService
+        - orderService: OrderService
+        - reviewService: ReviewService
+        - scanner: Scanner
+        - currentUser: User
+        + start(): void
+    }
+}
 
-UserService --> UserRepository
-UserService --> PasswordEncoder
-ProductService --> ProductRepository
-OrderService --> OrderRepository
-OrderService --> PaymentGateway
-OrderService --> ProductService
-OrderService --> UserService
+package "org.example" {
+    class Main <<utility>> {
+        + {static} main(String[]): void
+    }
+}
+
+' ---- Domain relationships ----
+User "1" *-- "*" Address : addresses
+User --> UserRole : role
+Product ..> Category : categoryId
+Product --> Money : price
+ShoppingCart "1" *-- "*" CartItem : items
+ShoppingCart ..> Money : calculateTotal
+CartItem --> Product : product
+CartItem --> Quantity : quantity
+CartItem ..> Money : calculateSubtotal
+Order "1" *-- "*" OrderItem : items
+Order --> Address : deliveryAddress
+Order --> Money : totalAmount
+Order --> OrderStatus : status
+Order ..> User : userId
+OrderItem --> Money : unitPrice
+OrderItem --> Quantity : quantity
+OrderItem ..> Product : productId
+Money ..|> ComparableMoney
+Review --> Rating : rating
+Review ..> User : userId
+Review ..> Product : productId
+
+' ---- Repository / provider implementations ----
+InMemoryUserRepository ..|> UserRepository
+InMemoryProductRepository ..|> ProductRepository
+InMemoryOrderRepository ..|> OrderRepository
+InMemoryReviewRepository ..|> ReviewRepository
+ProductService ..> ProductSort
+Sha256PasswordEncoder ..|> PasswordEncoder
+MockPaymentGateway ..|> PaymentGateway
+
+' ---- Service dependencies ----
+UserService --> UserRepository : userRepository
+UserService --> PasswordEncoder : passwordEncoder
+ProductService --> ProductRepository : productRepository
+OrderService --> OrderRepository : orderRepository
+OrderService --> UserService : userService
+OrderService --> ProductService : productService
+OrderService --> PaymentGateway : paymentGateway
+OrderService *-- ShoppingCart : userCarts
+OrderService ..> Order : creates/saves
+OrderService ..> OrderStatus : checks
+ReviewService --> ReviewRepository : reviewRepository
+ReviewService --> OrderRepository : orderRepository
+ReviewService ..> Review : creates/saves
+ReviewService ..> Order : reads PAID orders
+ReviewService ..> OrderStatus : checks PAID
+
+' ---- Presentation dependencies ----
+StoreConsoleApp --> UserService
+StoreConsoleApp --> ProductService
+StoreConsoleApp --> OrderService
+StoreConsoleApp --> ReviewService
+StoreConsoleApp ..> User : currentUser
+StoreConsoleApp ..> Address
+StoreConsoleApp ..> Product
+StoreConsoleApp ..> Order
+StoreConsoleApp ..> OrderItem
+StoreConsoleApp ..> OrderStatus
+StoreConsoleApp ..> Category
+StoreConsoleApp ..> Review
+StoreConsoleApp ..> UserRole
+StoreConsoleApp ..> Money
+StoreConsoleApp ..> ShoppingCart
+StoreConsoleApp ..> CartItem
+
+' ---- Composition root wiring (constructor injection) ----
+Main ..> UserRepository
+Main ..> ProductRepository
+Main ..> OrderRepository
+Main ..> ReviewRepository
+Main ..> PasswordEncoder
+Main ..> PaymentGateway
+Main ..> UserService
+Main ..> ProductService
+Main ..> OrderService
+Main ..> ReviewService
+Main ..> Money
+Main ..> StoreConsoleApp
 @enduml

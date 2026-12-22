@@ -3,55 +3,122 @@ autonumber
 actor Customer
 boundary "StoreConsoleApp" as CLI
 control "OrderService" as OrderSvc
+control "UserService" as UserSvc
+entity "User" as User
 entity "ShoppingCart" as Cart
 control "ProductService" as ProdSvc
-control "PaymentGateway" as Gateway
 database "OrderRepository" as OrderRepo
+control "PaymentGateway" as Gateway
 
-Customer -> CLI: درخواست تسویه حساب (Checkout)
+Customer -> CLI: Select "6. Checkout & Pay Order"
 activate CLI
 
-CLI -> OrderSvc: checkout(userId, addressId)
-activate OrderSvc
+alt not logged in or role != CUSTOMER
+    CLI --> Customer: "Please login as a Customer to place an order."
+else
+    CLI -> OrderSvc: getCart(userId)
+    OrderSvc --> CLI: ShoppingCart cart
 
-OrderSvc -> Cart: getItems()
-activate Cart
-Cart --> OrderSvc: List<CartItem>
-deactivate Cart
+    alt cart.isEmpty()
+        CLI --> Customer: "Your cart is empty. Please add items before checking out."
+    else
+        CLI -> User: getAddresses()
+        User --> CLI: List<Address> addresses
 
-OrderSvc -> ProdSvc: بررسی موجودی کالاها
-ProdSvc --> OrderSvc: تأیید موجودی
+        alt addresses.isEmpty()
+            CLI --> Customer: "You have no saved delivery address!"
+        else
+            CLI --> Customer: show saved addresses and prompt choice
+            Customer -> CLI: select address index
+            CLI -> OrderSvc: checkout(userId, addressId)
+            activate OrderSvc
 
-create entity "Order" as Ord
-OrderSvc -> Ord: new Order(id, items, address, total)
-OrderSvc -> OrderRepo: save(order)
-OrderSvc -> Cart: clear()
-OrderSvc --> CLI: بازگرداندن Order (وضعیت PENDING)
-deactivate OrderSvc
+            OrderSvc -> UserSvc: findUserById(userId)
+            UserSvc --> OrderSvc: User
+            OrderSvc -> User: getAddresses() match addressId
+            User --> OrderSvc: Address selectedAddress
 
-CLI -> Customer: نمایش مبلغ نهایی و درخواست تایید پرداخت
-Customer -> CLI: تایید پرداخت (y)
+            OrderSvc -> Cart: isEmpty()
+            Cart --> OrderSvc: false
 
-CLI -> OrderSvc: processPayment(orderId, totalAmount)
-activate OrderSvc
+            loop each CartItem in cart.getItems() (stock validation)
+                OrderSvc -> ProdSvc: findProductById(productId)
+                ProdSvc --> OrderSvc: Product (check stock >= quantity)
+            end
 
-OrderSvc -> Gateway: processPayment(orderId, amount)
-activate Gateway
-Gateway --> OrderSvc: true (تراکنش موفق)
-deactivate Gateway
+            OrderSvc -> Cart: getItems()
+            Cart --> OrderSvc: List<CartItem>
+            OrderSvc -> Cart: calculateTotal()
+            Cart --> OrderSvc: Money total
 
-loop به ازای هر قلم کالا
-    OrderSvc -> ProdSvc: adjustStock(productId, -quantity)
-    activate ProdSvc
-    ProdSvc --> OrderSvc: موجودی کسر شد
-    deactivate ProdSvc
+            create entity "Order" as Ord
+            OrderSvc -> Ord: new Order(id, userId, items, selectedAddress, total)\nstatus = PENDING_PAYMENT
+            OrderSvc -> OrderRepo: save(order)
+            OrderSvc -> Cart: clear()
+            OrderSvc --> CLI: Order (PENDING_PAYMENT)
+            deactivate OrderSvc
+
+            CLI --> Customer: show payable amount; "Proceed with payment now? (y/n)"
+            Customer -> CLI: y or n
+
+            alt payment declined (n)
+                CLI --> Customer: order remains PENDING_PAYMENT
+            else payment accepted (y)
+                CLI -> OrderSvc: processPayment(orderId, totalAmount)
+                activate OrderSvc
+
+                OrderSvc -> OrderRepo: findById(orderId)
+                OrderRepo --> OrderSvc: Order
+
+                alt order.status == PAID
+                    OrderSvc --> CLI: throw IllegalStateException("Order already paid")
+                else
+                    OrderSvc -> OrderSvc: compare totalAmount with paymentAmount
+
+                    alt amount mismatch
+                        OrderSvc -> Ord: markAsFailed()
+                        OrderSvc -> OrderRepo: save(order)
+                        OrderSvc --> CLI: false
+                        CLI --> Customer: "Payment failed. Please retry from order history."
+                    else amount matches
+                        loop each OrderItem (stock sufficiency check)
+                            OrderSvc -> ProdSvc: findProductById(productId)
+                            ProdSvc --> OrderSvc: Product (stock >= quantity?)
+                        end
+
+                        alt stock insufficient
+                            OrderSvc -> Ord: markAsFailed()
+                            OrderSvc -> OrderRepo: save(order)
+                            OrderSvc --> CLI: throw IllegalStateException("Insufficient inventory...")
+                            CLI --> Customer: "Checkout failed: Insufficient inventory..."
+                        else stock sufficient
+                            OrderSvc -> Gateway: processPayment(orderId, amount)
+                            activate Gateway
+                            Gateway --> OrderSvc: true / false
+                            deactivate Gateway
+
+                            alt gateway returned false
+                                OrderSvc -> Ord: markAsFailed()
+                                OrderSvc -> OrderRepo: save(order)
+                                OrderSvc --> CLI: false
+                                CLI --> Customer: "Payment failed. Please retry from order history."
+                            else gateway returned true
+                                loop each OrderItem
+                                    OrderSvc -> ProdSvc: adjustStock(productId, -quantity)
+                                    ProdSvc --> OrderSvc: stock decreased
+                                end
+                                OrderSvc -> Ord: markAsPaid()
+                                OrderSvc -> OrderRepo: save(order)
+                                OrderSvc --> CLI: true
+                                deactivate OrderSvc
+                                CLI --> Customer: "PAYMENT SUCCESSFUL! Order status changed to PAID."
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
 end
-
-OrderSvc -> Ord: markAsPaid()
-OrderSvc -> OrderRepo: save(order)
-OrderSvc --> CLI: پرداخت موفقیت‌آمیز بود
-deactivate OrderSvc
-
-CLI --> Customer: نمایش پیام موفقیت و فاکتور نهایی
 deactivate CLI
 @enduml
