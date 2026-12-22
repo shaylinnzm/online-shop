@@ -1,29 +1,74 @@
 @startuml
 start
-:کاربر روی کلید 'Checkout' کلیک می‌کند;
-if (آیا سبد خرید خالی است؟) then (بله)
-  :نمایش خطا: "سبد خرید خالی است";
+:Customer selects "6. Checkout & Pay Order";
+if (Is currentUser null or role not CUSTOMER?) then (yes)
+  :Display error: "Please login as a Customer to place an order.";
   stop
-else (خیر)
-  :دریافت آدرس انتخاب‌شده کاربر;
-  :اعتبارسنجی موجودی انبار برای همه اقلام;
-  if (آیا موجودی تمام اقلام کافی است؟) then (خیر)
-    :نمایش خطا: "اتمام موجودی برخی اقلام";
+else (no)
+  :cart = OrderService.getCart(userId);
+  if (Is cart empty?) then (yes)
+    :Display error: "Your cart is empty.";
     stop
-  else (بله)
-    :ایجاد شیء Order با وضعیت PENDING_PAYMENT;
-    :خالی کردن خودکار سبد خرید;
-    :انتقال به مرحله پرداخت;
-    :ارسال مبلغ به درگاه پرداخت (PaymentGateway);
-    if (آیا پرداخت موفق بود؟) then (بله)
-      :کسر اتمیک تعداد اقلام از موجودی انبار;
-      :تغییر وضعیت سفارش به PAID;
-      :ارائه رسید پرداخت به کاربر;
-    else (خیر)
-      :تغییر وضعیت سفارش به FAILED;
-      :امکان تلاش مجدد برای پرداخت;
+  else (no)
+    if (Are saved addresses empty?) then (yes)
+      :Display error: "You have no saved delivery address!";
+      stop
+    else (no)
+      :Display saved addresses and read user choice;
+      :OrderService.checkout(userId, addressId);
+      if (Is cart empty, address invalid, or any item stock insufficient?) then (yes)
+        :Throw exception / display "Checkout failed: ...";
+        stop
+      else (no)
+        :Create Order with status PENDING_PAYMENT;
+        :orderRepository.save(order);
+        :cart.clear();
+        :Display order ID and payable amount;
+        :Prompt "Proceed with payment now? (y/n)";
+        if (Does user decline payment?) then (yes)
+          :Return to main menu; order remains PENDING_PAYMENT;
+          stop
+        else (no)
+          :OrderService.processPayment(orderId, order.getTotalAmount());
+          :orderRepository.findById(orderId);
+          if (Is order already PAID?) then (yes)
+            :Throw "Order already paid" / display "Checkout failed: ...";
+            stop
+          else (no)
+            if (Is payment amount different from order total?) then (yes)
+              :order.markAsFailed();
+              :orderRepository.save(order);
+              :Display "Payment failed. Please retry from order history.";
+              stop
+            else (no)
+              if (Is current stock insufficient for any order item?) then (yes)
+                :order.markAsFailed();
+                :orderRepository.save(order);
+                :Throw "Insufficient inventory..." / display "Checkout failed: ...";
+                stop
+              else (no)
+                if (Does PaymentGateway.processPayment return false?) then (yes)
+                  :order.markAsFailed();
+                  :orderRepository.save(order);
+                  :Display "Payment failed. Please retry from order history.";
+                  note right
+                    Payment can be retried from "My Order History"
+                    (option 7) for PENDING_PAYMENT / FAILED orders.
+                  end note
+                  stop
+                else (no)
+                  :For each OrderItem: ProductService.adjustStock(productId, -quantity);
+                  :order.markAsPaid();
+                  :orderRepository.save(order);
+                  :Display "PAYMENT SUCCESSFUL! Order status changed to PAID.";
+                  stop
+                endif
+              endif
+            endif
+          endif
+        endif
+      endif
     endif
   endif
 endif
-stop
 @enduml

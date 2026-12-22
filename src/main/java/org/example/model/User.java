@@ -25,7 +25,10 @@ public class User {
     public String getId() { return id; }
     public String getIdentifier() { return identifier; }
     public String getFullName() { return fullName; }
-    public void setFullName(String fullName) { this.fullName = fullName; }
+    public void setFullName(String fullName) {
+        if (fullName == null || fullName.isBlank()) throw new IllegalArgumentException("Full name cannot be blank");
+        this.fullName = fullName;
+    }
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String hash) { this.passwordHash = hash; }
     public UserRole getRole() { return role; }

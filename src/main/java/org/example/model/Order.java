@@ -33,5 +33,8 @@ public class Order {
         if (this.status == OrderStatus.PAID) throw new IllegalStateException("Already paid");
         this.status = OrderStatus.PAID;
     }
-    public void markAsFailed() { this.status = OrderStatus.FAILED; }
+    public void markAsFailed() {
+        if (this.status == OrderStatus.PAID) throw new IllegalStateException("Cannot fail a paid order");
+        this.status = OrderStatus.FAILED;
+    }
 }

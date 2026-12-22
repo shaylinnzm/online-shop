@@ -1,32 +1,48 @@
 @startuml
 object "u1 : User" as user {
-    id = "USR-101"
+    id = "7f3a9c2e"
     identifier = "ali@aut.ac.ir"
     fullName = "Ali Ahmadi"
+    passwordHash = "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
     role = CUSTOMER
     active = true
 }
 
 object "addr1 : Address" as addr {
-    id = "ADDR-1"
+    id = "c9e1b2a4"
     recipientName = "Ali Ahmadi"
+    phoneNumber = "09121234567"
+    province = "Tehran"
+    city = "Tehran"
     detailedAddress = "Hafez Ave, Tehran"
-    postalCode = "15914"
+    postalCode = "1234567890"
+    title = "Home"
+    isDefault = true
 }
 
 object "p1 : Product" as prod {
     id = "PROD-102"
+    categoryId = "CAT-2"
     name = "Clean Code Book"
+    description = "Agile Craftsmanship"
     price = 350000.00 Tomans
     stock = 23
     active = true
 }
 
 object "ord1 : Order" as order {
-    id = "ORD-998811"
-    userId = "USR-101"
+    id = "ORD-4d01b8fa"
+    userId = "7f3a9c2e"
+    deliveryAddress = addr1
     status = PAID
     totalAmount = 700000.00 Tomans
+    createdAt = 2026-12-05T18:30
+}
+
+object "cat1 : Category" as cat {
+    id = "CAT-2"
+    name = "Books"
+    active = true
 }
 
 object "item1 : OrderItem" as item {
@@ -36,9 +52,26 @@ object "item1 : OrderItem" as item {
     quantity = 2
 }
 
-user ..> addr : contains
-order ..> user : ordered by
-order ..> addr : deliver to
-order *-- item : contains
-item ..> prod : references
+object "rev1 : Review" as rev {
+    id = "REV-77a1c9d2"
+    userId = "7f3a9c2e"
+    productId = "PROD-102"
+    rating = r1
+    comment = "Great book on clean code"
+    createdAt = 2026-12-05T19:05
+}
+
+object "r1 : Rating" as rating {
+    score = 5
+}
+
+user *-- addr : addresses
+order ..> user : userId
+order --> addr : deliveryAddress
+order *-- item : items
+item ..> prod : productId
+prod ..> cat : categoryId
+rev ..> user : userId
+rev ..> prod : productId
+rev *-- rating : rating
 @enduml

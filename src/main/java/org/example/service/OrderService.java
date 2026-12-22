@@ -48,14 +48,24 @@ public class OrderService {
         if (!product.isAvailableForPurchase()) {
             throw new IllegalStateException("Product not available: " + product.getName());
         }
-        if (count > product.getStock()) {
-            throw new IllegalArgumentException("Requested quantity exceeds stock (" + product.getStock() + ")");
+        ShoppingCart cart = getCart(userId);
+        int alreadyInCart = cart.getItems().stream()
+                .filter(i -> i.product().getId().equals(productId))
+                .mapToInt(i -> i.quantity().value())
+                .sum();
+        if (alreadyInCart + count > product.getStock()) {
+            throw new IllegalArgumentException(
+                    "Requested quantity exceeds stock (" + product.getStock() + ", already in cart: " + alreadyInCart + ")");
         }
-        getCart(userId).addItem(product, new Quantity(count));
+        cart.addItem(product, new Quantity(count));
     }
 
     public void updateCartItemQuantity(String userId, String productId, int newCount) {
-        Product product = productService.findProductById(productId).orElseThrow();
+        Product product = productService.findProductById(productId)
+                .orElseThrow(() -> new IllegalArgumentException("Product not found: " + productId));
+        if (!product.isAvailableForPurchase()) {
+            throw new IllegalStateException("Product not available: " + product.getName());
+        }
         if (newCount > product.getStock()) {
             throw new IllegalArgumentException("Exceeds stock: " + product.getStock());
         }
@@ -113,7 +123,24 @@ public class OrderService {
             throw new IllegalStateException("Order already paid");
         }
 
-        if (order.getTotalAmount().compareTo(paymentAmount) != 0 || !paymentGateway.processPayment(orderId, paymentAmount)) {
+        if (order.getTotalAmount().compareTo(paymentAmount) != 0) {
+            order.markAsFailed();
+            orderRepository.save(order);
+            return false;
+        }
+
+        for (OrderItem item : order.getItems()) {
+            Product product = productService.findProductById(item.productId())
+                    .orElseThrow(() -> new IllegalStateException("Product not found: " + item.productId()));
+            if (product.getStock() < item.quantity().value()) {
+                order.markAsFailed();
+                orderRepository.save(order);
+                throw new IllegalStateException(
+                        "Insufficient inventory for " + product.getName() + " (stock: " + product.getStock() + ")");
+            }
+        }
+
+        if (!paymentGateway.processPayment(orderId, paymentAmount)) {
             order.markAsFailed();
             orderRepository.save(order);
             return false;
